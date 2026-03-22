@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Coloca no Mapa 🗺️</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;overflow:hidden;background:#05091a;font-family:'Nunito',sans-serif;color:#fff;}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse at 20% 20%,rgba(80,20,200,0.28),transparent 55%),
+    radial-gradient(ellipse at 80% 80%,rgba(10,60,180,0.20),transparent 55%),
+    linear-gradient(160deg,#02040f,#060a1e,#080520);}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 15%,rgba(255,255,255,.8),transparent),
+    radial-gradient(1px 1px at 22% 52%,rgba(255,255,200,.6),transparent),
+    radial-gradient(2px 2px at 40% 8%,rgba(255,255,255,.7),transparent),
+    radial-gradient(1px 1px at 58% 33%,rgba(200,220,255,.65),transparent),
+    radial-gradient(1.5px 1.5px at 74% 6%,rgba(255,255,255,.75),transparent),
+    radial-gradient(1px 1px at 90% 44%,rgba(255,230,150,.6),transparent),
+    radial-gradient(2px 2px at 50% 70%,rgba(255,255,255,.55),transparent),
+    radial-gradient(1px 1px at 14% 72%,rgba(220,200,255,.55),transparent);
+  animation:twk 4s ease-in-out infinite alternate;}
+@keyframes twk{0%{opacity:.5;}100%{opacity:1;}}
+
+#wrap{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;}
+
+/* HUD */
+#hud{flex-shrink:0;height:52px;display:flex;align-items:center;padding:0 10px;gap:8px;
+  background:linear-gradient(180deg,rgba(6,3,20,0.98),rgba(10,6,30,0.95));
+  border-bottom:1px solid rgba(255,215,0,0.18);backdrop-filter:blur(12px);
+  box-shadow:0 2px 20px rgba(0,0,0,0.5);}
+#hudL{display:flex;flex-direction:column;gap:1px;min-width:58px;}
+#scoreTxt{font-family:'Fredoka One',cursive;color:#FFD600;font-size:clamp(12px,3.5vw,19px);
+  text-shadow:0 0 12px rgba(255,214,0,0.5);line-height:1;}
+#livesRow{display:flex;gap:2px;}
+.heart{font-size:clamp(11px,3.5vw,17px);transition:all .25s;}
+.heart.lost{opacity:.18;filter:grayscale(1);transform:scale(.65);}
+#hudM{flex:1;display:flex;justify-content:center;min-width:0;}
+#qCard{display:flex;align-items:center;gap:6px;
+  background:rgba(255,255,255,0.07);border:1.5px solid rgba(255,215,0,0.28);
+  border-radius:12px;padding:4px 10px;backdrop-filter:blur(8px);
+  box-shadow:0 2px 12px rgba(0,0,0,0.4),inset 0 1px 0 rgba(255,255,255,0.06);
+  min-width:0;max-width:100%;}
+#qFlagCanvas{border-radius:4px;flex-shrink:0;}
+#qName{font-family:'Fredoka One',cursive;font-size:clamp(11px,3.8vw,20px);color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#hudR{display:flex;align-items:center;gap:5px;flex-shrink:0;}
+#progTxt{font-family:'Fredoka One',cursive;color:rgba(255,255,255,0.45);font-size:clamp(10px,2.5vw,13px);}
+.hbtn{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);
+  color:#fff;border-radius:9px;width:32px;height:32px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:15px;transition:all .15s;
+  touch-action:manipulation;}
+.hbtn:active{transform:scale(.88);}
+@media(max-width:360px){#progTxt{display:none;}}
+
+/* MAP */
+#mapWrap{flex:1;position:relative;overflow:hidden;}
+#mapSvg{width:100%;height:100%;display:block;cursor:crosshair;}
+
+/* D3 country paths */
+.country{
+  fill:#162040;stroke:#2d5090;stroke-width:0.6;
+  transition:fill .18s;cursor:crosshair;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));}
+.country:hover{fill:#1e325e;}
+.country.target{fill:#2a4a8a;stroke:#FFD600;stroke-width:2.5;
+  animation:tgt .8s ease-in-out infinite alternate;filter:drop-shadow(0 0 6px rgba(255,214,0,0.8));}
+@keyframes tgt{0%{fill:#2a4a8a;stroke:#FFD600;stroke-width:2.5;}100%{fill:#4a7ad8;stroke:#fff;stroke-width:3;}}
+.country.correct{fill:rgba(0,220,110,0.55);stroke:#00e676;stroke-width:2;
+  filter:drop-shadow(0 0 6px rgba(0,230,118,0.7));}
+.country.wrong-target{fill:rgba(0,220,110,0.38);stroke:#00e676;stroke-width:1.5;}
+.country.wrong-click{fill:rgba(255,70,70,0.45);stroke:#ff5252;stroke-width:1.5;}
+/* done: mantém a cor do ano com overlay suave + borda verde discreta */
+.country.done{stroke:rgba(0,200,90,0.55);stroke-width:1.2;opacity:0.82;}
+
+/* Visto animado nos países acertados */
+@keyframes checkPop{
+  0%{transform:scale(0) rotate(-30deg);opacity:0;}
+  60%{transform:scale(1.3) rotate(5deg);opacity:1;}
+  100%{transform:scale(1) rotate(0deg);opacity:1;}
+}
+.done-check{animation:checkPop 0.4s cubic-bezier(.34,1.56,.64,1) both;}
+
+.clbl{font-family:'Fredoka One',cursive;fill:rgba(170,205,255,0.55);
+  text-anchor:middle;pointer-events:none;font-size:9px;}
+.clbl.done{fill:rgba(80,240,120,0.75);}
+.clbl.small{font-size:6px;}
+
+/* Info overlay on done countries */
+.done-info{pointer-events:none;font-family:'Fredoka One',cursive;}
+
+/* Malta pin */
+#malta-pin{position:absolute;z-index:18;
+  bottom:clamp(60px,12vw,80px);right:clamp(10px,2vw,16px);
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  cursor:crosshair;}
+#malta-pin .pin-label{background:rgba(4,8,28,0.92);border:1.5px solid rgba(255,215,0,0.6);
+  border-radius:8px;padding:3px 7px;font-family:'Fredoka One',cursive;
+  font-size:clamp(9px,2.4vw,12px);color:#FFD600;white-space:nowrap;
+  text-align:center;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,0.5);}
+#malta-pin .pin-flag{width:clamp(28px,6vw,36px);height:clamp(18px,4vw,23px);border-radius:4px;
+  border:1.5px solid rgba(255,255,255,0.35);box-shadow:0 2px 8px rgba(0,0,0,0.5);}
+#malta-pin .pin-dot{width:9px;height:9px;background:#FFD600;border-radius:50%;
+  box-shadow:0 0 8px #FFD600;animation:pinPulse 1s ease-in-out infinite alternate;}
+#malta-pin .pin-island{font-size:clamp(7px,2vw,9px);color:rgba(150,200,255,0.7);
+  font-family:'Fredoka One',cursive;text-align:center;}
+@keyframes pinPulse{0%{transform:scale(1);opacity:0.8;}100%{transform:scale(1.5);opacity:1;}}
+@keyframes pinHighlight{0%{box-shadow:0 0 0 2px rgba(255,214,0,0.4);}100%{box-shadow:0 0 0 6px rgba(255,214,0,0.7),0 0 20px rgba(255,214,0,0.4);}}
+
+
+
+/* ── TEMPORIZADOR ── */
+#timerWrap{position:absolute;top:8px;left:50%;transform:translateX(-50%);
+  z-index:22;pointer-events:none;display:none;}
+#timerSvg{display:block;}
+#timerArc{transition:stroke-dashoffset 1s linear;transform-origin:center;
+  transform:rotate(-90deg);}
+#timerTxt{font-family:'Fredoka One',cursive;font-size:13px;fill:#FFD600;
+  text-anchor:middle;dominant-baseline:middle;}
+#timerWrap.urgent #timerArc{stroke:#ff5252;}
+#timerWrap.urgent #timerTxt{fill:#ff5252;}
+@keyframes timerPulse{0%,100%{transform:translateX(-50%) scale(1);}
+  50%{transform:translateX(-50%) scale(1.08);}}
+#timerWrap.urgent{animation:timerPulse .5s ease-in-out infinite;}
+
+/* ── STREAK ── */
+#streakBadge{position:absolute;top:8px;right:50px;z-index:22;
+  display:none;align-items:center;gap:4px;
+  background:rgba(4,8,28,0.92);border:1.5px solid rgba(255,140,0,0.7);
+  border-radius:20px;padding:4px 10px;
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,3vw,14px);
+  color:#FF8C00;box-shadow:0 0 12px rgba(255,140,0,0.35);
+  pointer-events:none;}
+@keyframes streakPop{0%{transform:scale(0.5);opacity:0;}
+  70%{transform:scale(1.2);}100%{transform:scale(1);opacity:1;}}
+#streakBadge.pop{animation:streakPop .35s cubic-bezier(.34,1.56,.64,1) both;}
+
+/* ── MAPA FINAL ── */
+#endMapWrap{width:100%;margin:10px 0 4px;border-radius:12px;overflow:hidden;
+  border:1.5px solid rgba(255,215,0,0.2);box-shadow:0 4px 16px rgba(0,0,0,0.4);}
+#endMapSvg{width:100%;height:auto;display:block;background:#060e22;}
+.em-country{stroke:#1e3560;stroke-width:0.5;}
+.em-correct{stroke:#00e676;stroke-width:1;}
+.em-wrong{stroke:#ff5252;stroke-width:1;}
+.em-label{font-family:'Fredoka One',cursive;font-size:6px;fill:rgba(200,235,255,0.8);
+  text-anchor:middle;pointer-events:none;}
+
+#mapTooltip{position:absolute;z-index:30;pointer-events:none;
+  background:rgba(4,8,28,0.95);border:1.5px solid rgba(255,215,0,0.4);
+  border-radius:10px;padding:7px 12px;font-family:'Fredoka One',cursive;
+  color:#FFD600;font-size:clamp(11px,3vw,13px);line-height:1.5;
+  box-shadow:0 4px 16px rgba(0,0,0,0.6);display:none;
+  backdrop-filter:blur(8px);white-space:nowrap;}
+
+/* ── ZOOM CONTROLS ── */
+#zoomCtrl{position:absolute;top:10px;right:10px;z-index:20;
+  display:flex;flex-direction:column;gap:4px;}
+.zbtn{width:clamp(28px,7vw,32px);height:clamp(28px,7vw,32px);background:rgba(4,8,28,0.90);
+  border:1.5px solid rgba(255,215,0,0.4);border-radius:8px;
+  color:#FFD600;font-size:clamp(14px,4vw,18px);font-family:'Fredoka One',cursive;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 8px rgba(0,0,0,0.5);transition:background .15s;
+  touch-action:manipulation;}
+.zbtn:active{background:rgba(255,215,0,0.15);}
+
+/* ── CORES POR ANO — gradiente antiquidade: dourado→laranja→verde→azul ── */
+/* 1958 fundadores: dourado escuro quente */
+.country.y1958{fill:#5a3a00;}
+.country.y1958:hover{fill:#8a5a00;}
+/* 1973: laranja-castanho */
+.country.y1973{fill:#5a2800;}
+.country.y1973:hover{fill:#8a3e00;}
+/* 1981: verde-musgo escuro */
+.country.y1981{fill:#1a4020;}
+.country.y1981:hover{fill:#2a6030;}
+/* 1986: verde-azulado */
+.country.y1986{fill:#0e3d30;}
+.country.y1986:hover{fill:#185a45;}
+/* 1995: azul-esverdeado */
+.country.y1995{fill:#0e2e40;}
+.country.y1995:hover{fill:#184a60;}
+/* 2004: azul médio */
+.country.y2004{fill:#0e1e50;}
+.country.y2004:hover{fill:#1a3080;}
+/* 2007: azul-violeta */
+.country.y2007{fill:#1e0e48;}
+.country.y2007:hover{fill:#2e1870;}
+/* 2013: violeta-roxo */
+.country.y2013{fill:#2a0840;}
+.country.y2013:hover{fill:#401260;}
+
+/* ── LEGENDA ── */
+#legend{
+  position:absolute;top:10px;left:10px;z-index:20;
+  background:rgba(4,8,28,0.92);border:1.5px solid rgba(255,215,0,0.30);
+  border-radius:12px;padding:7px 10px;backdrop-filter:blur(10px);
+  box-shadow:0 4px 18px rgba(0,0,0,0.55);
+  font-family:'Fredoka One',cursive;
+  transition:opacity .2s;max-width:calc(100vw - 60px);}
+#legend h4{color:rgba(255,215,0,0.85);font-size:clamp(9px,2.2vw,11px);margin-bottom:4px;
+  text-align:center;letter-spacing:.5px;}
+.leg-row{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
+.leg-row:last-child{margin-bottom:0;}
+.leg-swatch{width:11px;height:11px;border-radius:3px;flex-shrink:0;
+  border:1px solid rgba(255,255,255,0.18);}
+.leg-txt{font-size:clamp(8px,2vw,10px);color:rgba(220,235,255,0.85);white-space:nowrap;}
+#legend.collapsed .leg-row{display:none;}
+#legend.collapsed h4::after{content:' ▶';}
+#legend h4{cursor:pointer;user-select:none;}
+#legend h4::after{content:' ▼';}
+/* Collapsed by default on small screens */
+@media(max-width:480px){#legend{top:6px;left:6px;}
+  #legend:not(.expanded){}.leg-txt{font-size:8px;}}
+
+/* Feedback */
+#fbk{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-family:'Fredoka One',cursive;font-size:clamp(22px,6vw,46px);
+  pointer-events:none;z-index:25;display:none;text-align:center;
+  text-shadow:0 0 24px currentColor,0 2px 0 rgba(0,0,0,.6);
+  animation:fbkIn .3s ease both;}
+#fbk.ok{color:#00e676;}#fbk.ng{color:#ff5252;}
+@keyframes fbkIn{from{opacity:0;transform:translate(-50%,-55%) scale(.5);}to{opacity:1;transform:translate(-50%,-50%) scale(1);}}
+
+#progBar{position:absolute;bottom:0;left:0;height:3px;
+  background:linear-gradient(90deg,#00e676,#00b4d8,#a855f7);
+  transition:width .5s ease;box-shadow:0 0 8px rgba(0,230,118,.5);z-index:10;}
+
+/* VanBerto */
+#vb{position:absolute;bottom:clamp(6px,2vw,12px);left:clamp(6px,2vw,10px);z-index:20;
+  display:flex;align-items:flex-end;gap:6px;pointer-events:none;}
+#vbBot{width:clamp(32px,7vw,55px);animation:vbf 3s ease-in-out infinite;
+  filter:drop-shadow(0 4px 12px rgba(56,189,248,.35));}
+@media(max-width:400px){#vbBot{width:32px;}}
+@keyframes vbf{0%,100%{transform:translateY(0);}50%{transform:translateY(-7px);}}
+@keyframes vbBlink{0%,92%,100%{transform:scaleY(0);}95%{transform:scaleY(1);}}
+@keyframes waveVB{0%{transform:rotate(0deg);}25%{transform:rotate(-18deg);}50%{transform:rotate(0deg);}75%{transform:rotate(-18deg);}100%{transform:rotate(0deg);}}
+@keyframes vbd{0%{transform:translateY(0) rotate(0deg);}15%{transform:translateY(-16px) rotate(-12deg);}
+  30%{transform:translateY(0);}45%{transform:translateY(-16px) rotate(12deg);}
+  60%{transform:translateY(0);}80%{transform:translateY(-8px) rotate(-5deg);}100%{transform:translateY(0);}}
+@keyframes vbs{0%,100%{transform:translateX(0);}20%{transform:translateX(-6px) rotate(-5deg);}
+  40%{transform:translateX(6px) rotate(5deg);}60%{transform:translateX(-6px);}80%{transform:translateX(6px);}}
+#vbMsg{background:rgba(6,10,30,.95);border:2px solid rgba(255,215,0,.50);
+  border-radius:14px;padding:8px 11px;font-family:'Fredoka One',cursive;
+  color:#FFD600;font-size:clamp(10px,2.6vw,13px);max-width:min(230px,52vw);
+  line-height:1.5;backdrop-filter:blur(10px);box-shadow:0 4px 20px rgba(0,0,0,.6);position:relative;}
+#vbMsg::after{content:'';position:absolute;left:-11px;bottom:14px;
+  border-top:7px solid transparent;border-bottom:7px solid transparent;
+  border-right:12px solid rgba(255,215,0,.35);}
+@media(max-width:400px){#vbMsg{max-width:44vw;font-size:10px;padding:6px 9px;}}
+
+/* MODALS */
+.movl{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;}
+.mbg{position:absolute;inset:0;background:rgba(2,4,15,.90);backdrop-filter:blur(10px);}
+.mcard{position:relative;z-index:1;
+  background:linear-gradient(155deg,rgba(12,18,45,0.98),rgba(8,5,25,0.98));
+  border:2px solid rgba(255,215,0,.35);border-radius:24px;
+  padding:clamp(18px,5vw,30px) clamp(20px,6vw,38px);
+  text-align:center;width:min(420px,95%);
+  box-shadow:0 0 80px rgba(120,40,255,.15),0 20px 60px rgba(0,0,0,.6);}
+.mcard h2{font-family:'Fredoka One',cursive;color:#FFD600;font-size:clamp(22px,6vw,34px);
+  margin-bottom:8px;text-shadow:0 0 20px rgba(255,214,0,.5);}
+.mcard p{color:rgba(255,255,255,.65);font-size:clamp(12px,3vw,15px);line-height:1.7;margin-bottom:12px;}
+.mscore{font-family:'Fredoka One',cursive;font-size:clamp(46px,13vw,68px);
+  color:#FFD600;text-shadow:0 0 30px rgba(255,214,0,.7);line-height:1;}
+.bplay{font-family:'Fredoka One',cursive;background:linear-gradient(135deg,#ff9500,#ff3d00);
+  border:none;color:#fff;font-size:clamp(16px,4.5vw,21px);padding:12px 40px;
+  border-radius:50px;cursor:pointer;box-shadow:0 6px 24px rgba(255,100,0,.45);
+  margin-top:10px;transition:transform .1s;}
+.bplay:active{transform:scale(.96);}
+.bsec{font-family:'Fredoka One',cursive;background:rgba(255,255,255,.06);
+  border:1.5px solid rgba(255,255,255,.14);color:rgba(255,255,255,.6);
+  font-size:clamp(13px,3.5vw,16px);padding:9px 24px;border-radius:50px;
+  cursor:pointer;margin-top:8px;display:inline-block;}
+.diff-row{display:flex;gap:8px;justify-content:center;margin-bottom:14px;flex-wrap:wrap;}
+.dbtn{font-family:'Fredoka One',cursive;font-size:clamp(11px,2.8vw,13px);
+  padding:8px 14px;border-radius:18px;border:2px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);color:rgba(255,255,255,.5);cursor:pointer;
+  transition:all .2s;line-height:1.3;}
+.dbtn.on{border-color:#FFD600;color:#FFD600;background:rgba(255,214,0,.1);}
+.credit{color:rgba(255,255,255,.18);font-size:10px;margin-top:14px;font-family:'Fredoka One',cursive;}
+#loading{position:absolute;inset:0;z-index:15;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;
+  font-family:'Fredoka One',cursive;color:rgba(255,255,255,.5);font-size:16px;}
+.spinner{width:40px;height:40px;border:3px solid rgba(255,215,0,.2);
+  border-top-color:#FFD600;border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div id="hudL">
+      <div id="scoreTxt">⭐ 0</div>
+      <div id="livesRow">
+        <span class="heart" id="h1">❤️</span>
+        <span class="heart" id="h2">❤️</span>
+        <span class="heart" id="h3">❤️</span>
+      </div>
+    </div>
+    <div id="hudM">
+      <div id="qCard">
+        <canvas id="qFlagCanvas" width="54" height="36" style="border-radius:5px;border:1.5px solid rgba(255,255,255,0.25);display:block;flex-shrink:0;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></canvas>
+        <span id="qName">A carregar...</span>
+      </div>
+    </div>
+    <div id="hudR">
+      <span id="progTxt">0/27</span>
+      <button class="hbtn" id="btnSnd">🔊</button>
+      <button class="hbtn" id="btnHome">🏠</button>
+    </div>
+  </div>
+  <div id="mapWrap">
+    <svg id="mapSvg"></svg>
+    <div id="loading"><div class="spinner"></div>A carregar o mapa...</div>
+    <div id="fbk"></div>
+    <div id="progBar" style="width:0%"></div>
+
+    <!-- Temporizador circular -->
+    <div id="timerWrap">
+      <svg id="timerSvg" width="52" height="52" viewBox="0 0 52 52">
+        <circle cx="26" cy="26" r="22" fill="rgba(4,8,28,0.85)" stroke="rgba(255,255,255,0.08)" stroke-width="4"/>
+        <circle id="timerArc" cx="26" cy="26" r="22" fill="none"
+          stroke="#FFD600" stroke-width="4" stroke-linecap="round"
+          stroke-dasharray="138.2" stroke-dashoffset="0"/>
+        <text id="timerTxt" x="26" y="27">30</text>
+      </svg>
+    </div>
+
+    <!-- Streak badge -->
+    <div id="streakBadge">🔥 <span id="streakNum">0</span></div>
+
+
+    <!-- Tooltip -->
+
+    <div id="mapTooltip"></div>
+
+    <!-- Zoom controls -->
+    <div id="zoomCtrl">
+      <button class="zbtn" id="zoomIn" title="Zoom +">+</button>
+      <button class="zbtn" id="zoomReset" title="Reset" style="font-size:13px">↺</button>
+      <button class="zbtn" id="zoomOut" title="Zoom -">−</button>
+    </div>
+
+    <!-- Malta pin — sempre visível no canto inferior direito -->
+    <div id="malta-pin">
+      <div class="pin-island">🏝️ Ilha no Mediterrâneo</div>
+      <div class="pin-label" id="malta-label">🇲🇹 Malta</div>
+      <canvas class="pin-flag" id="malta-flag" width="36" height="23"></canvas>
+      <div class="pin-dot" id="malta-dot"></div>
+    </div>
+
+    <!-- Legenda de cores por ano de adesão -->
+    <div id="legend">
+      <h4 onclick="this.parentElement.classList.toggle('collapsed')">📅 Adesão à UE</h4>
+      <div class="leg-row"><div class="leg-swatch" style="background:#8a5a00;"></div><span class="leg-txt">1958 — Fundadores</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#8a3e00;"></div><span class="leg-txt">1973 — 1.ª expansão</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#2a6030;"></div><span class="leg-txt">1981 — Sul</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#185a45;"></div><span class="leg-txt">1986 — Ibérica</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#184a60;"></div><span class="leg-txt">1995 — EFTA</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#1a3080;"></div><span class="leg-txt">2004 — Grande alargamento</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#2e1870;"></div><span class="leg-txt">2007 — Balcãs/Leste</span></div>
+      <div class="leg-row"><div class="leg-swatch" style="background:#401260;"></div><span class="leg-txt">2013 — Croácia</span></div>
+    </div>
+
+    <div id="vb">
+      <div id="vbBot">
+        <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="vbg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e5f2ff"/><stop offset="100%" stop-color="#bfdbfe"/></linearGradient>
+            <linearGradient id="vvg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+          </defs>
+          <circle cx="40" cy="40" r="34" fill="rgba(147,197,253,0.22)"/>
+          <rect x="18" y="30" width="44" height="32" rx="14" fill="url(#vbg3)"/>
+          <circle cx="40" cy="46" r="7" fill="#9ca3af"/>
+          <rect x="22" y="10" width="36" height="26" rx="13" fill="url(#vbg3)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="url(#vvg3)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="#e5f2ff" opacity="0.9" style="transform-origin:40px 23px;animation:vbBlink 5s ease-in-out infinite;"/>
+          <circle cx="33" cy="23" r="2.5" fill="#0f172a"/>
+          <circle cx="47" cy="23" r="2.5" fill="#0f172a"/>
+          <line x1="40" y1="10" x2="40" y2="4" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="40" cy="3" r="2.5" fill="#38bdf8"/>
+          <rect x="12" y="34" width="6" height="20" rx="3" fill="#e5e7eb"/>
+          <rect x="62" y="34" width="6" height="20" rx="3" fill="#e5e7eb" style="transform-origin:65px 44px;animation:waveVB 1.5s ease-in-out infinite;"/>
+          <rect x="22" y="58" width="12" height="8" rx="3" fill="#1f2937"/>
+          <rect x="46" y="58" width="12" height="8" rx="3" fill="#1f2937"/>
+        </svg>
+      </div>
+      <div id="vbMsg" style="position:relative;">Olá! Clica no país<br>correto no mapa! 🗺️</div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL INÍCIO -->
+<div class="movl" id="startMod">
+  <div class="mbg"></div>
+  <div class="mcard">
+    <div style="font-size:48px;margin-bottom:6px;">🗺️</div>
+    <h2>Coloca no Mapa</h2>
+
+    <!-- VanBerto no modal -->
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;">
+      <div style="width:clamp(44px,11vw,58px);animation:vbf 3s ease-in-out infinite;flex-shrink:0;filter:drop-shadow(0 3px 10px rgba(56,189,248,.35))">
+        <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="vbgM" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e5f2ff"/><stop offset="100%" stop-color="#bfdbfe"/></linearGradient>
+            <linearGradient id="vvgM" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+          </defs>
+          <circle cx="40" cy="40" r="34" fill="rgba(147,197,253,0.22)"/>
+          <rect x="18" y="30" width="44" height="32" rx="14" fill="url(#vbgM)"/>
+          <circle cx="40" cy="46" r="7" fill="#9ca3af"/>
+          <rect x="22" y="10" width="36" height="26" rx="13" fill="url(#vbgM)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="url(#vvgM)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="#e5f2ff" opacity="0.9" style="transform-origin:40px 23px;animation:vbBlink 5s ease-in-out infinite;"/>
+          <circle cx="33" cy="23" r="2.5" fill="#0f172a"/>
+          <circle cx="47" cy="23" r="2.5" fill="#0f172a"/>
+          <line x1="40" y1="10" x2="40" y2="4" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="40" cy="3" r="2.5" fill="#38bdf8"/>
+          <rect x="12" y="34" width="6" height="20" rx="3" fill="#e5e7eb"/>
+          <rect x="62" y="34" width="6" height="20" rx="3" fill="#e5e7eb" style="transform-origin:65px 44px;animation:waveVB 1.5s ease-in-out infinite;"/>
+          <rect x="22" y="58" width="12" height="8" rx="3" fill="#1f2937"/>
+          <rect x="46" y="58" width="12" height="8" rx="3" fill="#1f2937"/>
+        </svg>
+      </div>
+      <div id="modalVbMsg" style="background:rgba(6,10,30,.90);border:1.5px solid rgba(255,215,0,.38);border-radius:14px;padding:8px 12px;font-family:'Fredoka One',cursive;color:#FFD600;font-size:clamp(11px,3vw,13px);max-width:min(220px,55vw);line-height:1.45;backdrop-filter:blur(10px);">
+        Olá! Sou o VanBerto's 🤖<br>Vamos aprender onde ficam<br>os países da UE!
+      </div>
+    </div>
+
+    <p>Aparece a bandeira e o nome do país.<br>Clica no sítio certo no mapa da Europa!<br>Tens ❤️❤️❤️ <b>3 vidas</b> — boa sorte!</p>
+    <div class="diff-row">
+      <button class="dbtn on" id="d1" onclick="setDiff(1)">😊 Fácil<br><small>país iluminado · 30s</small></button>
+      <button class="dbtn" id="d2" onclick="setDiff(2)">⚡ Normal<br><small>com nomes · 22s</small></button>
+      <button class="dbtn" id="d3" onclick="setDiff(3)">🔥 Difícil<br><small>sem nomes · 15s</small></button>
+    </div>
+    <button class="bplay" onclick="startGame()">🎮 Jogar!</button>
+    <br><button class="bsec" onclick="window.location.href='index.html'">🏠 Menu de Jogos</button>
+    <p class="credit">Professora: Vanda Várzea</p>
+  </div>
+</div>
+
+<!-- MODAL FIM -->
+<div class="movl" id="endMod" style="display:none;">
+  <div class="mbg"></div>
+  <div class="mcard">
+    <div style="font-size:52px;margin-bottom:6px;" id="endEmoji">🏆</div>
+    <h2 id="endTitle">Fantástico!</h2>
+    <div class="mscore" id="endScore">0</div>
+    <p id="endTxt" style="margin-top:8px;"></p>
+    <!-- Mapa resumo final -->
+    <div id="endMapWrap">
+      <svg id="endMapSvg" viewBox="0 0 400 280"></svg>
+    </div>
+    <button class="bplay" onclick="startGame()">🔄 Jogar outra vez</button>
+    <br><button class="bsec" onclick="abrirResultados()">🖨️ Ver Resultados</button>
+    <br><button class="bsec" onclick="showStart()">🏠 Início</button>
+    <br><button class="bsec" onclick="window.location.href='index.html'">🎮 Menu de Jogos</button>
+    <p class="credit">Professora: Vanda Várzea</p>
+  </div>
+</div>
+
+<script>
+// ─── PAÍSES DA UE ───────────────────────────────────────────────
+const EU_COUNTRIES = {
+  'Portugal':        {emoji:'🇵🇹', iso:'PRT', label:'Portugal',   capital:'Lisboa',      desde:1986},
+  'Espanha':         {emoji:'🇪🇸', iso:'ESP', label:'Espanha',    capital:'Madrid',      desde:1986},
+  'França':          {emoji:'🇫🇷', iso:'FRA', label:'França',     capital:'Paris',       desde:1958},
+  'Alemanha':        {emoji:'🇩🇪', iso:'DEU', label:'Alemanha',   capital:'Berlim',      desde:1958},
+  'Itália':          {emoji:'🇮🇹', iso:'ITA', label:'Itália',     capital:'Roma',        desde:1958},
+  'Países Baixos':   {emoji:'🇳🇱', iso:'NLD', label:'P. Baixos', capital:'Amsterdão',   desde:1958},
+  'Bélgica':         {emoji:'🇧🇪', iso:'BEL', label:'Bélgica',   capital:'Bruxelas',    desde:1958},
+  'Luxemburgo':      {emoji:'🇱🇺', iso:'LUX', label:'Lux.',       capital:'Luxemburgo',  desde:1958},
+  'Irlanda':         {emoji:'🇮🇪', iso:'IRL', label:'Irlanda',    capital:'Dublim',      desde:1973},
+  'Polónia':         {emoji:'🇵🇱', iso:'POL', label:'Polónia',    capital:'Varsóvia',    desde:2004},
+  'Áustria':         {emoji:'🇦🇹', iso:'AUT', label:'Áustria',    capital:'Viena',       desde:1995},
+  'Suécia':          {emoji:'🇸🇪', iso:'SWE', label:'Suécia',     capital:'Estocolmo',   desde:1995},
+  'Dinamarca':       {emoji:'🇩🇰', iso:'DNK', label:'Dina.',      capital:'Copenhaga',   desde:1973},
+  'Finlândia':       {emoji:'🇫🇮', iso:'FIN', label:'Finlândia',  capital:'Helsínquia',  desde:1995},
+  'Grécia':          {emoji:'🇬🇷', iso:'GRC', label:'Grécia',     capital:'Atenas',      desde:1981},
+  'Roménia':         {emoji:'🇷🇴', iso:'ROU', label:'Roménia',    capital:'Bucareste',   desde:2007},
+  'Hungria':         {emoji:'🇭🇺', iso:'HUN', label:'Hungria',    capital:'Budapeste',   desde:2004},
+  'Croácia':         {emoji:'🇭🇷', iso:'HRV', label:'Croácia',    capital:'Zagrebe',     desde:2013},
+  'Bulgária':        {emoji:'🇧🇬', iso:'BGR', label:'Bulgária',   capital:'Sófia',       desde:2007},
+  'Eslováquia':      {emoji:'🇸🇰', iso:'SVK', label:'Eslov.',     capital:'Bratislava',  desde:2004},
+  'Malta':           {emoji:'🇲🇹', iso:'MLT', label:'MT',          capital:'Valeta',      desde:2004},
+  'República Checa': {emoji:'🇨🇿', iso:'CZE', label:'R. Checa',  capital:'Praga',       desde:2004},
+  'Eslovénia':       {emoji:'🇸🇮', iso:'SVN', label:'Eslov.',     capital:'Liubliana',   desde:2004},
+  'Estónia':         {emoji:'🇪🇪', iso:'EST', label:'Estónia',    capital:'Taline',      desde:2004},
+  'Letónia':         {emoji:'🇱🇻', iso:'LVA', label:'Letónia',    capital:'Riga',        desde:2004},
+  'Lituânia':        {emoji:'🇱🇹', iso:'LTU', label:'Lituânia',   capital:'Vínius',      desde:2004},
+  'Chipre':          {emoji:'🇨🇾', iso:'CYP', label:'Chipre',     capital:'Nicósia',     desde:2004},
+};
+
+// mapa ISO -> nome PT
+const ISO_TO_PT = {};
+Object.entries(EU_COUNTRIES).forEach(([name,v])=>ISO_TO_PT[v.iso]=name);
+// Fix name lookups for renamed countries
+
+
+let score=0, lives=3, diff=1, sndOn=true;
+let queue=[], qIdx=0, current=null, answered=new Set(), wrongSet=new Set(), locked=false;
+let pathSelection=null;
+let centroidsMap={};
+let projection=null; // projeção D3 — precisa de ser global para updateLabels
+
+function shuffle(a){let b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+function setDiff(d){diff=d;[1,2,3].forEach(i=>document.getElementById('d'+i).classList.toggle('on',i===d));}
+
+// ─── CARREGA MAPA COM D3 + NATURAL EARTH ─────────────────────────
+async function loadMap(){
+  const wrap = document.getElementById('mapWrap');
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+
+  const svg = d3.select('#mapSvg')
+    .attr('width',W).attr('height',H);
+
+  // Fundo mar
+  svg.append('rect').attr('width',W).attr('height',H)
+    .attr('fill','url(#seaGrad)');
+
+  const defs = svg.append('defs');
+  defs.html(`
+    <radialGradient id="seaGrad" cx="45%" cy="45%" r="75%">
+      <stop offset="0%" stop-color="#0f2448"/>
+      <stop offset="100%" stop-color="#060e22"/>
+    </radialGradient>
+    <pattern id="gridP" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M50 0L0 0 0 50" fill="none" stroke="rgba(35,70,150,0.18)" stroke-width="0.5"/>
+    </pattern>
+    <filter id="cSh">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="rgba(0,0,20,0.6)"/>
+    </filter>
+  `);
+
+  svg.append('rect').attr('width',W).attr('height',H)
+    .attr('fill','url(#gridP)');
+
+  // Grupo principal para zoom/pan — tudo dentro deste grupo
+  mapG = svg.append('g').attr('id','zoomG');
+
+  // Projeção centrada na Europa — calculada para incluir Malta (35.9°N) no fundo
+  // e a Finlândia (70°N) no topo
+  const scaleF = W > 600 ? 1.08 : (W > 400 ? 0.88 : 0.70);
+  projection = d3.geoMercator()
+    .center([13, 50])
+    .scale(Math.min(W, H) * scaleF * 0.78)
+    .translate([W*0.50, H*0.44]);
+
+  const path = d3.geoPath().projection(projection);
+
+  try {
+    // Carrega Natural Earth 110m via CDN confiável
+    const world = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+    window._worldData = world; // guarda para o mapa final
+    const countries = topojson.feature(world, world.objects.countries);
+
+    // Só países europeus (bbox lon: -15 a 35, lat: 34 a 72)
+    const euroFeatures = countries.features.filter(f => {
+      try {
+        const c = d3.geoCentroid(f);
+        return c[0]>=-15 && c[0]<=42 && c[1]>=34 && c[1]<=72;
+      } catch(e){return false;}
+    });
+
+    // Mapeamento numeric id -> ISO3 (Natural Earth usa ISO numeric)
+    // Só precisamos identificar os 27 países UE
+    const numToISO3 = {
+      '620':'PRT','724':'ESP','250':'FRA','276':'DEU','380':'ITA',
+      '528':'NLD','056':'BEL','442':'LUX','372':'IRL','616':'POL',
+      '040':'AUT','752':'SWE','208':'DNK','246':'FIN','300':'GRC',
+      '642':'ROU','348':'HUN','191':'HRV','100':'BGR','703':'SVK',
+      '470':'MLT','203':'CZE','705':'SVN','233':'EST','428':'LVA',
+      '440':'LTU','196':'CYP',
+    };
+
+    // Desenha todos países europeus (cinzento escuro)
+    mapG.append('g').attr('class','bg-countries')
+      .selectAll('path')
+      .data(euroFeatures)
+      .join('path')
+      .attr('d', path)
+      .attr('fill','#0e1c36')
+      .attr('stroke','#1e3560')
+      .attr('stroke-width','0.5');
+
+    // Destaca os 27 países UE
+    const euFeatures = euroFeatures.filter(f => {
+      const id = String(f.id).padStart(3,'0');
+      return !!numToISO3[id];
+    });
+
+    pathSelection = mapG.append('g').attr('class','eu-countries')
+      .selectAll('path')
+      .data(euFeatures)
+      .join('path')
+      .attr('d', path)
+      .attr('class', f=>{
+        const iso=numToISO3[String(f.id).padStart(3,'0')];
+        const yr=ISO_YEAR[iso]||0;
+        return 'country y'+yr;
+      })
+      .attr('data-iso', f => numToISO3[String(f.id).padStart(3,'0')])
+      .attr('filter','url(#cSh)')
+      .on('mouseover', function(event,f){
+        const iso=numToISO3[String(f.id).padStart(3,'0')]; if(!iso)return;
+        showTooltip(event,iso);
+      })
+      .on('mousemove', function(event,f){
+        const iso=numToISO3[String(f.id).padStart(3,'0')]; if(!iso)return;
+        showTooltip(event,iso);
+      })
+      .on('mouseout', hideTooltip)
+      .on('click', function(event, f){
+        hideTooltip();
+        const iso = numToISO3[String(f.id).padStart(3,'0')];
+        if(iso) checkAnswer(iso);
+      });
+
+    // Calcula centroides para labels
+    euFeatures.forEach(f => {
+      const id = String(f.id).padStart(3,'0');
+      const iso = numToISO3[id];
+      if(iso){
+        try{
+          const c = path.centroid(f);
+          if(isFinite(c[0]) && isFinite(c[1])) centroidsMap[iso]=c;
+        }catch(e){}
+      }
+    });
+
+    // Malta — ilha muito pequena, adicionar marcador circular clicável
+    const maltaPt = projection([14.4, 35.9]);
+    console.log('Malta position:', maltaPt, 'SVG size:', W, H);
+    if(maltaPt && isFinite(maltaPt[0]) && isFinite(maltaPt[1])){
+      // Se Malta ficou fora dos bounds, ajustar para ficar dentro
+      const mx = Math.max(20, Math.min(W-20, maltaPt[0]));
+      const my = Math.max(20, Math.min(H-30, maltaPt[1]));
+      centroidsMap['MLT'] = [mx, my];
+      const maltaG = svg.append('g').attr('id','malta-marker');
+
+      // Halo azul claro (mar) para indicar que é ilha
+      maltaG.append('circle')
+        .attr('cx', mx).attr('cy', my).attr('r', 11)
+        .attr('fill','rgba(14,40,90,0.6)').attr('stroke','rgba(60,120,220,0.4)')
+        .attr('stroke-width','0.8').attr('pointer-events','none');
+
+      // Círculo clicável
+      maltaG.append('circle')
+        .attr('cx', mx).attr('cy', my).attr('r', 7)
+        .attr('class','country')
+        .attr('data-iso','MLT')
+        .attr('fill','#162040').attr('stroke','#2d5090').attr('stroke-width','1')
+        .attr('filter','url(#cSh)')
+        .attr('id','malta-circle')
+        .on('click', ()=>checkAnswer('MLT'));
+
+      // Label "Malta" por baixo
+      maltaG.append('text')
+        .attr('x', mx).attr('y', my+17)
+        .attr('id','malta-text')
+        .attr('font-family','Fredoka One, cursive').attr('font-size','8px')
+        .attr('fill','rgba(215,235,255,0.90)').attr('text-anchor','middle')
+        .attr('pointer-events','none')
+        .text('Malta');
+    }
+
+    // Chipre — ilha pequena no Mediterrâneo Oriental, marcador circular clicável
+    const cyprusPt = projection([33.2, 35.1]);
+    if(cyprusPt && isFinite(cyprusPt[0]) && isFinite(cyprusPt[1])){
+      const cpx = Math.max(20, Math.min(W-20, cyprusPt[0]));
+      const cpy = Math.max(20, Math.min(H-30, cyprusPt[1]));
+      centroidsMap['CYP'] = [cpx, cpy];
+      const cyprusG = svg.append('g').attr('id','cyprus-marker');
+
+      cyprusG.append('circle')
+        .attr('cx', cpx).attr('cy', cpy).attr('r', 11)
+        .attr('fill','rgba(14,40,90,0.6)').attr('stroke','rgba(60,120,220,0.4)')
+        .attr('stroke-width','0.8').attr('pointer-events','none');
+
+      cyprusG.append('circle')
+        .attr('cx', cpx).attr('cy', cpy).attr('r', 7)
+        .attr('class','country')
+        .attr('data-iso','CYP')
+        .attr('fill','#162040').attr('stroke','#2d5090').attr('stroke-width','1')
+        .attr('filter','url(#cSh)')
+        .attr('id','cyprus-circle')
+        .on('mouseover', (event)=>showTooltip(event,'CYP'))
+        .on('mousemove', (event)=>showTooltip(event,'CYP'))
+        .on('mouseout', hideTooltip)
+        .on('click', ()=>checkAnswer('CYP'));
+
+      cyprusG.append('text')
+        .attr('x', cpx).attr('y', cpy+17)
+        .attr('id','cyprus-text')
+        .attr('font-family','Fredoka One, cursive').attr('font-size','8px')
+        .attr('fill','rgba(215,235,255,0.90)').attr('text-anchor','middle')
+        .attr('pointer-events','none')
+        .text('🏝️ Chipre');
+    }
+
+    // Fronteiras entre países (mais bonitas)
+    const borders = topojson.mesh(world, world.objects.countries, (a,b)=>a!==b);
+    svg.append('path')
+      .datum(borders)
+      .attr('d', path)
+      .attr('fill','none')
+      .attr('stroke','rgba(40,80,180,0.35)')
+      .attr('stroke-width','0.4');
+
+    // Labels
+    mapG.append('g').attr('id','labelsG');
+    updateLabels();
+
+    // Grupo para info dos países acertados
+    doneInfoG = mapG.append('g').attr('id','doneInfoG');
+
+    // Malta pin — ilha pequena fora do viewBox visível
+    setupMaltaPin(); updateMaltaPin();
+    
+    setupZoom(svg, W, H);
+
+    // Tooltip ao hover nos países
+    svg.selectAll('.country')
+      .on('mouseover', function(event,f){
+        const iso=d3.select(this).attr('data-iso'); if(!iso)return;
+        showTooltip(event,iso);
+        d3.select(this).raise();
+      })
+      .on('mousemove', function(event,f){
+        const iso=d3.select(this).attr('data-iso'); if(!iso)return;
+        showTooltip(event,iso);
+      })
+      .on('mouseout', hideTooltip);
+
+    document.getElementById('loading').style.display='none';
+    document.getElementById('startMod').style.display='flex';
+
+  } catch(err) {
+    console.error(err);
+    document.getElementById('loading').innerHTML='❌ Erro ao carregar o mapa.<br>Verifica a ligação à internet.';
+  }
+}
+
+// Coordenadas geográficas [lon, lat] para o centro do label de cada país
+// Mais fiáveis que offsets em píxeis — convertem via projection
+const LABEL_GEO = {
+  'PRT': [-8.2,  39.5,  8, 'Portugal'],
+  'ESP': [-3.7,  40.2,  9, 'Espanha'],
+  'FRA': [ 2.5,  46.5,  9, 'França'],        // centro da França continental
+  'DEU': [10.4,  51.2,  9, 'Alemanha'],
+  'ITA': [12.5,  43.0,  8, 'Itália'],
+  'NLD': [ 5.2,  52.3,  7, 'P. Baixos'],
+  'BEL': [ 4.5,  50.5,  7, 'Bélgica'],
+  'LUX': [ 6.1,  49.7,  6, 'Lux.'],
+  'IRL': [-8.2,  53.2,  8, 'Irlanda'],
+  'POL': [19.5,  52.0,  9, 'Polónia'],
+  'AUT': [14.0,  47.5,  7, 'Áustria'],
+  'SWE': [16.5,  62.0,  8, 'Suécia'],
+  'DNK': [ 9.8,  56.0,  7, 'Dinamarca'],
+  'FIN': [26.0,  64.5,  8, 'Finlândia'],
+  'GRC': [22.0,  39.5,  8, 'Grécia'],
+  'ROU': [25.0,  45.8,  8, 'Roménia'],
+  'HUN': [19.0,  47.2,  7, 'Hungria'],
+  'HRV': [16.5,  45.5,  7, 'Croácia'],
+  'BGR': [25.5,  42.8,  7, 'Bulgária'],
+  'SVK': [19.5,  48.7,  6, 'Eslováquia'],
+  'MLT': [14.4,  35.9,  7, 'Malta'],
+  'CZE': [15.5,  49.8,  7, 'R. Checa'],
+  'SVN': [14.8,  46.1,  6, 'Eslov.'],
+  'EST': [25.0,  58.7,  7, 'Estónia'],
+  'LVA': [24.5,  57.0,  7, 'Letónia'],
+  'LTU': [24.0,  55.5,  7, 'Lituânia'],
+  'CYP': [33.2,  35.1,  7, 'Chipre'],
+};
+
+function updateLabels(){
+  const labG = d3.select('#labelsG');
+  labG.selectAll('*').remove();
+  if(diff===3) return;
+
+  const svgEl = document.getElementById('mapSvg');
+  const W = svgEl ? svgEl.clientWidth||800 : 800;
+  const H = svgEl ? svgEl.clientHeight||600 : 600;
+
+  Object.entries(LABEL_GEO).forEach(([iso, [lon, lat, fs, labelTxt]])=>{
+    const name = ISO_TO_PT[iso];
+    if(!name) return;
+    const isDone = answered.has(iso);
+
+    // Converte coordenadas geográficas para pixéis via projection
+    const pt = projection([lon, lat]);
+    if(!pt || !isFinite(pt[0]) || !isFinite(pt[1])) return;
+    const [lx, ly] = pt;
+
+    // Não desenhar se fora do SVG (ex: Malta no modo em que não cabe)
+    if(lx < 0 || lx > W || ly < 0 || ly > H) return;
+
+    const g = labG.append('g');
+    const textLen = labelTxt.length * fs * 0.62;
+
+    g.append('rect')
+      .attr('x', lx - textLen/2 - 2).attr('y', ly - fs - 1)
+      .attr('width', textLen + 4).attr('height', fs + 4).attr('rx', 2)
+      .attr('fill', isDone ? 'rgba(0,70,15,0.85)' : 'rgba(2,6,22,0.85)')
+      .attr('pointer-events','none');
+
+    g.append('text')
+      .attr('x', lx).attr('y', ly).attr('id', 'lbl-'+iso)
+      .attr('font-family','Fredoka One, cursive').attr('font-size', fs+'px')
+      .attr('fill', isDone ? 'rgba(80,255,120,0.95)' : 'rgba(215,235,255,0.95)')
+      .attr('text-anchor','middle').attr('pointer-events','none')
+      .text(labelTxt);
+  });
+}
+
+function updateCountryClasses(){
+  if(!pathSelection) return;
+  pathSelection.attr('class', function(){
+    const iso = d3.select(this).attr('data-iso');
+    const yr = ISO_YEAR[iso]||0;
+    // keep year color + add done so border/opacity apply but fill stays from year
+    if(answered.has(iso)) return 'country y'+yr+' done';
+    return 'country y'+yr;
+  });
+  // Atualiza também o círculo de Malta
+  const mc = d3.select('#malta-circle');
+  if(!mc.empty()){
+    if(answered.has('MLT')) mc.attr('class','country y2004 done');
+    else mc.attr('class','country');
+  }
+  // Atualiza também o círculo de Chipre
+  const cc = d3.select('#cyprus-circle');
+  if(!cc.empty()){
+    if(answered.has('CYP')) cc.attr('class','country y2004 done');
+    else cc.attr('class','country');
+  }
+  updateLabels();
+}
+
+function setCountryClass(iso, cls){
+  if(!pathSelection) return;
+  const yr = ISO_YEAR[iso]||0;
+  // When marking as done, preserve the year color class
+  const fullCls = cls==='done' ? 'y'+yr+' done' : cls;
+  pathSelection.filter(function(){
+    return d3.select(this).attr('data-iso')===iso;
+  }).attr('class','country '+fullCls);
+  // Malta circle
+  if(iso==='MLT'){
+    const mc=d3.select('#malta-circle');
+    if(!mc.empty()) mc.attr('class','country '+fullCls);
+    const mt=d3.select('#malta-text');
+    if(!mt.empty()) mt.attr('fill', cls==='correct'?'rgba(80,255,120,0.95)':cls==='wrong-target'?'rgba(80,255,120,0.80)':'rgba(215,235,255,0.85)');
+  }
+  // Cyprus circle
+  if(iso==='CYP'){
+    const cc=d3.select('#cyprus-circle');
+    if(!cc.empty()) cc.attr('class','country '+fullCls);
+    const ct=d3.select('#cyprus-text');
+    if(!ct.empty()) ct.attr('fill', cls==='correct'?'rgba(80,255,120,0.95)':cls==='wrong-target'?'rgba(80,255,120,0.80)':'rgba(215,235,255,0.85)');
+  }
+}
+
+function drawFlagOnCtx(c2,name,cx,cy,fw,fh){
+  const x=cx-fw/2,y=cy-fh/2,w=fw,h=fh;
+  c2.save();
+  const hs=(cols,rats)=>{const tot=rats?rats.reduce((a,b)=>a+b,0):cols.length;let yy=y;cols.forEach((col,i)=>{const sh=h*(rats?rats[i]/tot:1/cols.length);c2.fillStyle=col;c2.fillRect(x,yy,w,sh+0.5);yy+=sh;});};
+  const vs=(cols,rats)=>{const tot=rats?rats.reduce((a,b)=>a+b,0):cols.length;let xx=x;cols.forEach((col,i)=>{const sw=w*(rats?rats[i]/tot:1/cols.length);c2.fillStyle=col;c2.fillRect(xx,y,sw+0.5,h);xx+=sw;});};
+  const nc=(bg,cc,xp,th)=>{c2.fillStyle=bg;c2.fillRect(x,y,w,h);const t=th||h*0.20,xpos=xp||w*0.333;c2.fillStyle=cc;c2.fillRect(x,cy-t/2,w,t);c2.fillRect(x+xpos-t/2,y,t,h);};
+  const s5=(sx,sy,r,col)=>{c2.save();c2.fillStyle=col;c2.beginPath();for(let k=0;k<5;k++){const a=k*Math.PI*2/5-Math.PI/2,b=a+Math.PI/5;c2.lineTo(sx+Math.cos(a)*r,sy+Math.sin(a)*r);c2.lineTo(sx+Math.cos(b)*r*0.382,sy+Math.sin(b)*r*0.382);}c2.closePath();c2.fill();c2.restore();};
+
+  switch(name){
+    case 'Portugal':{
+      c2.fillStyle='#006600';c2.fillRect(x,y,w*0.40,h);
+      c2.fillStyle='#C8102E';c2.fillRect(x+w*0.40,y,w*0.60,h);
+      const er=h*0.270,ex=cx-w*0.010,ey=cy;
+      c2.strokeStyle='#D4AF37';c2.lineWidth=h*0.048;c2.beginPath();c2.arc(ex,ey,er,0,Math.PI*2);c2.stroke();
+      c2.save();c2.beginPath();c2.arc(ex,ey,er,0,Math.PI*2);c2.clip();
+      c2.lineWidth=h*0.040;
+      c2.beginPath();c2.ellipse(ex,ey,er,er*0.38,0,0,Math.PI*2);c2.stroke();
+      c2.beginPath();c2.ellipse(ex,ey,er,er*0.38,Math.PI*0.30,0,Math.PI*2);c2.stroke();
+      c2.beginPath();c2.moveTo(ex-er,ey);c2.lineTo(ex+er,ey);c2.stroke();
+      c2.restore();
+      const sw=w*0.145,sh=h*0.245,ex0=ex-sw/2,ey0=ey-sh/2;
+      c2.fillStyle='#003DA5';c2.beginPath();if(c2.roundRect)c2.roundRect(ex0,ey0,sw,sh,h*0.02);else c2.rect(ex0,ey0,sw,sh);c2.fill();
+      const qr=h*0.026;
+      [[0,0],[0,-sh*0.25],[0,sh*0.25],[-sw*0.27,0],[sw*0.27,0]].forEach(([dx,dy])=>{
+        const qx=ex+dx,qy=ey+dy;
+        c2.fillStyle='#fff';c2.fillRect(qx-qr,qy-qr*1.2,qr*2,qr*2.4);
+        c2.fillStyle='#003DA5';
+        [[-0.42,-0.42],[0.42,-0.42],[-0.42,0.42],[0.42,0.42],[0,0]].forEach(([ax,ay])=>{c2.beginPath();c2.arc(qx+ax*qr,qy+ay*qr*1.1,qr*0.23,0,Math.PI*2);c2.fill();});
+      });
+      c2.strokeStyle='#C8102E';c2.lineWidth=h*0.028;
+      c2.beginPath();c2.moveTo(ex0-h*0.028,ey0-h*0.028);c2.lineTo(ex0+sw+h*0.028,ey0-h*0.028);c2.lineTo(ex0+sw+h*0.028,ey0+sh*0.72);c2.quadraticCurveTo(ex,ey0+sh*1.08,ex0-h*0.028,ey0+sh*0.72);c2.closePath();c2.stroke();
+      break;
+    }
+    case 'Espanha':{
+      c2.fillStyle='#AA151B';c2.fillRect(x,y,w,h);c2.fillStyle='#F1BF00';c2.fillRect(x,y+h*0.25,w,h*0.50);
+      const bx=cx-w*0.125,by=cy,bw=w*0.175,bh=h*0.36;
+      c2.save();c2.beginPath();c2.moveTo(bx-bw/2,by-bh/2);c2.lineTo(bx+bw/2,by-bh/2);c2.lineTo(bx+bw/2,by+bh*0.30);c2.quadraticCurveTo(bx,by+bh*0.52,bx-bw/2,by+bh*0.30);c2.closePath();c2.clip();
+      c2.fillStyle='#AA151B';c2.fillRect(bx-bw/2,by-bh/2,bw/2,bh/2);
+      c2.fillStyle='#C8C0B0';c2.fillRect(bx,by-bh/2,bw/2,bh/2);
+      for(let i=0;i<4;i++)c2.fillStyle=['#AA151B','#F1BF00','#AA151B','#F1BF00'][i],c2.fillRect(bx-bw/2+i*bw/9+bw*0.025,by,bw*0.085,bh/2);
+      c2.fillStyle='#8B0000';c2.fillRect(bx,by,bw/2,bh/2);c2.restore();
+      c2.fillStyle='#F1BF00';c2.fillRect(bx-bw*0.28,by-bh*0.535,bw*0.56,bh*0.095);
+      break;
+    }
+    case 'França':    vs(['#002395','#EDEDED','#ED2939']);break;
+    case 'Alemanha':  hs(['#000000','#DD0000','#FFCE00']);break;
+    case 'Itália':    vs(['#009246','#F1F2F1','#CE2B37']);break;
+    case 'Países Baixos':   hs(['#AE1C28','#FEFEFE','#21468B']);break;
+    case 'Bélgica':   vs(['#000000','#FAE042','#EF3340'],[0.285,0.43,0.285]);break;
+    case 'Polónia':   hs(['#FEFEFE','#DC143C']);break;
+    case 'Suécia':    nc('#006AA7','#FECC02',w*0.333,h*0.195);break;
+    case 'Áustria':   hs(['#ED2939','#FEFEFE','#ED2939']);break;
+    case 'Grécia':{
+      const gs=h/9;for(let i=0;i<9;i++){c2.fillStyle=i%2===0?'#0D5EAF':'#FEFEFE';c2.fillRect(x,y+i*gs,w,gs+0.5);}
+      c2.fillStyle='#0D5EAF';c2.fillRect(x,y,w*0.40,h*5/9);
+      c2.fillStyle='#FEFEFE';const ct=h*5/9/5;c2.fillRect(x,y+h*5/9/2-ct/2,w*0.40,ct);c2.fillRect(x+w*0.40/2-ct/2,y,ct,h*5/9);break;
+    }
+    case 'Dinamarca': nc('#C60C30','#FEFEFE',w*0.333,h*0.195);break;
+    case 'Finlândia': nc('#FEFEFE','#003580',w*0.333,h*0.195);break;
+    case 'Irlanda':   vs(['#169B62','#FEFEFE','#FF883E']);break;
+    case 'Roménia':   vs(['#002B7F','#FCD116','#CE1126']);break;
+    case 'Hungria':   hs(['#CE2939','#FEFEFE','#436F4D']);break;
+    case 'Bulgária':  hs(['#FEFEFE','#00966E','#D62612']);break;
+    case 'Estónia':   hs(['#0072CE','#000000','#FEFEFE']);break;
+    case 'Letónia':   hs(['#9E3039','#FEFEFE','#9E3039'],[2,1,2]);break;
+    case 'Lituânia':  hs(['#FDB913','#006A44','#C1272D']);break;
+    case 'Luxemburgo':hs(['#EF3340','#FEFEFE','#00A3E0']);break;
+    case 'República Checa':{
+      c2.fillStyle='#D7141A';c2.fillRect(x,y,w,h);c2.fillStyle='#FEFEFE';c2.fillRect(x,y,w,h/2);
+      c2.fillStyle='#11457E';c2.beginPath();c2.moveTo(x,y);c2.lineTo(x+w*0.44,cy);c2.lineTo(x,y+h);c2.closePath();c2.fill();break;
+    }
+    case 'Croácia':{
+      hs(['#FF0000','#FEFEFE','#171796']);
+      const cs=h*0.082,gW=cs*5,gH=cs*5,gx2=cx-gW/2,gy2=cy-gH/2;
+      for(let ri=0;ri<5;ri++)for(let ci=0;ci<5;ci++){c2.fillStyle=(ri+ci)%2===0?'#FF0000':'#FEFEFE';c2.fillRect(gx2+ci*cs,gy2+ri*cs,cs+0.5,cs+0.5);}
+      c2.strokeStyle='rgba(0,0,60,0.30)';c2.lineWidth=h*0.013;c2.strokeRect(gx2,gy2,gW,gH);break;
+    }
+    case 'Eslováquia':{
+      hs(['#FEFEFE','#0B4EA2','#EE1C25']);
+      const skx=x+w*0.065,sky=y+h*0.09,skw=w*0.305,skh=h*0.82;
+      c2.fillStyle='#0B4EA2';c2.beginPath();c2.moveTo(skx,sky);c2.lineTo(skx+skw,sky);c2.lineTo(skx+skw,sky+skh*0.62);c2.quadraticCurveTo(skx+skw/2,sky+skh,skx,sky+skh*0.62);c2.closePath();c2.fill();
+      const m=skw*0.085;c2.fillStyle='#EE1C25';c2.beginPath();c2.moveTo(skx+m,sky+m);c2.lineTo(skx+skw-m,sky+m);c2.lineTo(skx+skw-m,sky+skh*0.58);c2.quadraticCurveTo(skx+skw/2,sky+skh*0.92,skx+m,sky+skh*0.58);c2.closePath();c2.fill();
+      c2.fillStyle='#0B4EA2';const m2=m*1.7;c2.beginPath();c2.moveTo(skx+m2,sky+m2);c2.lineTo(skx+skw-m2,sky+m2);c2.lineTo(skx+skw-m2,sky+skh*0.54);c2.quadraticCurveTo(skx+skw/2,sky+skh*0.86,skx+m2,sky+skh*0.54);c2.closePath();c2.fill();
+      [[0.20,0.64,0.16],[0.50,0.52,0.185],[0.80,0.64,0.16]].forEach(([px,py,pr])=>{const mx=skx+skw*px,my=sky+skh*py,mr=skw*pr;c2.fillStyle='#2E7D32';c2.beginPath();c2.moveTo(mx-mr,my);c2.lineTo(mx,my-mr*0.80);c2.lineTo(mx+mr,my);c2.closePath();c2.fill();});
+      const crx=skx+skw*0.50,cry=sky+skh*0.24;c2.fillStyle='#FEFEFE';c2.fillRect(crx-skw*0.046,cry-skh*0.20,skw*0.092,skh*0.31);c2.fillRect(crx-skw*0.148,cry-skh*0.112,skw*0.296,skh*0.068);c2.fillRect(crx-skw*0.148,cry-skh*0.030,skw*0.296,skh*0.068);break;
+    }
+    case 'Malta':{
+      vs(['#FEFEFE','#CF142B']);
+      const gcx=x+w*0.125,gcy=y+h*0.265,gcr=h*0.175,arm=gcr*0.36;
+      c2.fillStyle='#AAAAAA';c2.fillRect(gcx-gcr,gcy-arm,gcr*2,arm*2);c2.fillRect(gcx-arm,gcy-gcr,arm*2,gcr*2);
+      c2.fillStyle='#CF142B';c2.fillRect(gcx-gcr,gcy-arm*0.55,gcr*2,arm*1.10);c2.fillRect(gcx-arm*0.55,gcy-gcr,arm*1.10,gcr*2);break;
+    }
+    case 'Eslovénia':{
+      hs(['#003DA5','#FEFEFE','#ED1C24']);
+      const escx=x+w*0.072,escy=y+h*0.095,escw=w*0.292,esch=h*0.790;
+      c2.fillStyle='#003DA5';c2.beginPath();c2.moveTo(escx,escy);c2.lineTo(escx+escw,escy);c2.lineTo(escx+escw,escy+esch*0.60);c2.quadraticCurveTo(escx+escw/2,escy+esch,escx,escy+esch*0.60);c2.closePath();c2.fill();
+      for(let si=0;si<3;si++){const sx2=escx+escw*(0.22+si*0.28),sy2=escy+esch*0.145,sr=esch*0.082;c2.fillStyle='#FFD700';c2.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3-Math.PI/6,b=a+Math.PI/6;c2.lineTo(sx2+Math.cos(a)*sr,sy2+Math.sin(a)*sr);c2.lineTo(sx2+Math.cos(b)*sr*0.50,sy2+Math.sin(b)*sr*0.50);}c2.closePath();c2.fill();}
+      c2.fillStyle='#FEFEFE';[[0.22,0.44],[0.50,0.30],[0.78,0.44]].forEach(([px,py])=>{const mx=escx+escw*px,my=escy+esch*py;c2.beginPath();c2.moveTo(mx-escw*0.148,my+esch*0.110);c2.lineTo(mx,my-esch*0.142);c2.lineTo(mx+escw*0.148,my+esch*0.110);c2.closePath();c2.fill();});break;
+    }
+    case 'Chipre':{
+      c2.fillStyle='#FEFEFE';c2.fillRect(x,y,w,h);
+      c2.save();c2.translate(cx,cy-h*0.085);c2.scale(0.97,0.875);c2.fillStyle='#D57800';c2.beginPath();c2.moveTo(-w*0.350,h*0.040);c2.bezierCurveTo(-w*0.355,-h*0.092,-w*0.192,-h*0.218,0,-h*0.205);c2.bezierCurveTo(w*0.206,-h*0.218,w*0.350,-h*0.072,w*0.370,h*0.012);c2.bezierCurveTo(w*0.385,-h*0.018,w*0.438,-h*0.092,w*0.428,-h*0.124);c2.bezierCurveTo(w*0.410,-h*0.150,w*0.350,-h*0.082,w*0.350,h*0.012);c2.bezierCurveTo(w*0.250,h*0.080,w*0.078,h*0.148,-w*0.016,h*0.144);c2.bezierCurveTo(-w*0.155,h*0.144,-w*0.345,h*0.126,-w*0.350,h*0.040);c2.closePath();c2.fill();c2.restore();
+      c2.strokeStyle='#4E7A1E';c2.lineWidth=h*0.044;c2.lineCap='round';c2.beginPath();c2.moveTo(cx-w*0.210,cy+h*0.300);c2.quadraticCurveTo(cx,cy+h*0.125,cx+w*0.210,cy+h*0.300);c2.stroke();c2.beginPath();c2.moveTo(cx+w*0.210,cy+h*0.300);c2.quadraticCurveTo(cx,cy+h*0.125,cx-w*0.210,cy+h*0.300);c2.stroke();break;
+    }
+    default:{c2.fillStyle='#334';c2.fillRect(x,y,w,h);c2.fillStyle='#fff';c2.font=`bold ${h*0.4}px sans-serif`;c2.textAlign='center';c2.textBaseline='middle';c2.fillText('🏳',cx,cy);}
+  }
+  c2.restore();
+}
+
+
+const CAPITAL_PHONETIC={
+  'Lisboa':'Lisboa',
+  'Madrid':'Madride',
+  'Paris':'Pari',
+  'Berlim':'Berlim',
+  'Roma':'Roma',
+  'Amsterdão':'Amsterdão',
+  'Bruxelas':'Bruxelas',
+  'Varsóvia':'Varssóvia',
+  'Estocolmo':'Estocolmo',
+  'Viena':'Viena',
+  'Atenas':'Atenas',
+  'Copenhaga':'Copenhaga',
+  'Helsínquia':'Helssínquia',
+  'Dublim':'Dublim',
+  'Bucareste':'Bucareste',
+  'Budapeste':'Budapeste',
+  'Zagrebe':'Zagrebe',
+  'Sófia':'Sófia',
+  'Bratislava':'Bratislava',
+  'Valeta':'Valeta',
+  'Luxemburgo':'Luxemburgo',
+  'Praga':'Praga',
+  'Liubliana':'Liubliana',
+  'Taline':'Taline',
+  'Riga':'Riga',
+  'Vínius':'Vínius',
+  'Nicósia':'Nicózia',
+};
+const COUNTRY_PHONETIC={
+  'Portugal':'Portugal','Espanha':'Espanha','França':'França','Alemanha':'Alemanha',
+  'Itália':'Itália','Países Baixos':'Países Baixos','Bélgica':'Bélgica','Polónia':'Polónia',
+  'Suécia':'Suécia','Áustria':'Áustria','Grécia':'Grécia','Dinamarca':'Dinamarca',
+  'Finlândia':'Finlândia','Irlanda':'Irlanda','Roménia':'Roménia','Hungria':'Hungria',
+  'Croácia':'Croácia','Bulgária':'Bulgária','Eslováquia':'Eslováquia','Malta':'Malta',
+  'Luxemburgo':'Luxemburgo','República Checa':'República Checa','Eslovénia':'Eslovénia',
+  'Estónia':'Estónia','Letónia':'Letónia','Lituânia':'Lituânia','Chipre':'Chipre',
+};
+
+// VanBerto gerido abaixo
+
+
+const ISO_YEAR = {
+  'PRT':1986,'ESP':1986,'FRA':1958,'DEU':1958,'ITA':1958,'NLD':1958,'BEL':1958,'LUX':1958,
+  'IRL':1973,'DNK':1973,'GRC':1981,'AUT':1995,'FIN':1995,'SWE':1995,
+  'POL':2004,'CZE':2004,'HUN':2004,'SVK':2004,'SVN':2004,'EST':2004,'LVA':2004,'LTU':2004,'MLT':2004,'CYP':2004,
+  'BGR':2007,'ROU':2007,'HRV':2013,
+};
+
+
+function showTooltip(e, iso){
+  const name = ISO_TO_PT[iso]; if(!name)return;
+  const d = EU_COUNTRIES[name]; if(!d)return;
+  const tt = document.getElementById('mapTooltip');
+  if(!tt)return;
+  tt.innerHTML = '<b>'+name+'</b><br>🏛 '+d.capital+'<br>📅 Na UE desde '+d.desde;
+  tt.style.display='block';
+  const wrap=document.getElementById('mapWrap');
+  const wr=wrap.getBoundingClientRect();
+  let tx=e.clientX-wr.left+12, ty=e.clientY-wr.top-10;
+  if(tx+180>wr.width) tx=e.clientX-wr.left-180;
+  if(ty<0) ty=e.clientY-wr.top+20;
+  tt.style.left=tx+'px'; tt.style.top=ty+'px';
+}
+function hideTooltip(){
+  const tt=document.getElementById('mapTooltip');
+  if(tt)tt.style.display='none';
+}
+
+let zoomBehavior = null;
+let mapG = null; // grupo que contém tudo no SVG para zoom
+
+function setupZoom(svg, W, H){
+  zoomBehavior = d3.zoom()
+    .scaleExtent([1, 6])
+    .translateExtent([[0,0],[W,H]])
+    .on('zoom', (event)=>{
+      if(mapG) mapG.attr('transform', event.transform);
+    });
+  svg.call(zoomBehavior);
+
+  document.getElementById('zoomIn')?.addEventListener('click',()=>{
+    svg.transition().duration(300).call(zoomBehavior.scaleBy, 1.5);
+  });
+  document.getElementById('zoomOut')?.addEventListener('click',()=>{
+    svg.transition().duration(300).call(zoomBehavior.scaleBy, 0.67);
+  });
+  document.getElementById('zoomReset')?.addEventListener('click',()=>{
+    svg.transition().duration(400).call(zoomBehavior.transform, d3.zoomIdentity);
+  });
+}
+
+// ─── MALTA PIN ───────────────────────────────────────────────────
+function setupMaltaPin(){
+  const pin = document.getElementById('malta-pin');
+  if(!pin) return;
+  // Desenha bandeira Malta no canvas do pin
+  const fc = document.getElementById('malta-flag');
+  if(fc){
+    const c2=fc.getContext('2d');
+    drawFlagOnCtx(c2,'Malta',fc.width/2,fc.height/2,fc.width,fc.height);
+  }
+  pin.style.pointerEvents='auto';
+  pin.style.cursor='crosshair';
+  pin.addEventListener('click',()=>checkAnswer('MLT'));
+}
+
+function updateMaltaPin(){
+  const pin=document.getElementById('malta-pin');
+  if(!pin)return;
+  const isDone=answered.has('MLT');
+  const isTarget=current&&current.iso==='MLT';
+
+  // Sempre visível — muda aparência conforme estado
+  pin.style.display='flex';
+  pin.style.opacity= isDone ? '0.75' : '1';
+  pin.style.pointerEvents= isDone ? 'none' : 'auto';
+
+  // Borda muda conforme estado
+  const lbl=document.getElementById('malta-label');
+  const dot=document.getElementById('malta-dot');
+
+  if(isDone){
+    const d=EU_COUNTRIES['Malta'];
+    if(lbl) lbl.innerHTML='✅ Malta<br><span style="font-size:9px;color:#00e676">'+d.capital+' · '+d.desde+'</span>';
+    pin.style.borderColor='rgba(0,230,118,0.5)';
+    if(dot){dot.style.background='#00e676';dot.style.boxShadow='0 0 8px #00e676';}
+  } else if(isTarget){
+    if(lbl) lbl.innerHTML='🇲🇹 Malta<br><span style="font-size:9px;color:#fff">Clica aqui! 👆</span>';
+    pin.style.animation='pinHighlight .6s ease-in-out infinite alternate';
+    if(dot){dot.style.animation='pinPulse .4s ease-in-out infinite alternate';}
+  } else {
+    if(lbl) lbl.innerHTML='🇲🇹 Malta';
+    pin.style.animation='';
+    if(dot){dot.style.animation='pinPulse 1s ease-in-out infinite alternate';}
+  }
+}
+
+// ─── INFO NOS PAÍSES ACERTADOS ────────────────────────────────────
+let doneInfoG = null;
+function showDoneInfo(iso){
+  if(!doneInfoG||!centroidsMap[iso])return;
+  const name=ISO_TO_PT[iso];
+  if(!name)return;
+  const d=EU_COUNTRIES[name];
+  if(!d)return;
+  const [cx,cy]=centroidsMap[iso];
+  const svgEl=document.getElementById('mapSvg');
+  const W=svgEl?svgEl.clientWidth:800;
+  const H=svgEl?svgEl.clientHeight:600;
+
+  // Remove info anterior deste país se existir
+  doneInfoG.select('#done-'+iso).remove();
+
+  const g=doneInfoG.append('g').attr('id','done-'+iso);
+
+  // Tamanho proporcional ao ecrã — maior que antes
+  const fw=Math.min(W*0.075,46), fh=fw*0.64;
+  const pad=4, capFontSize=Math.max(6.5, fw*0.17), yrFontSize=Math.max(6, fw*0.155);
+  const cardW=fw+pad*2;
+  const checkSize=Math.min(fw*0.55, 22);
+  // altura total: check + flag + capital + ano + padding
+  const cardH=checkSize*0.6 + fh + capFontSize*1.4 + yrFontSize*1.4 + pad*2 + 2;
+
+  // Posição: centrada no país, evita sair do SVG
+  let bx=Math.max(4, Math.min(W-cardW-4, cx-cardW/2));
+  let by=Math.max(4, Math.min(H-cardH-4, cy-cardH/2-8));
+
+  // ── Fundo do card ──
+  g.append('rect')
+    .attr('x',bx-1).attr('y',by-1)
+    .attr('width',cardW+2).attr('height',cardH+2)
+    .attr('rx',5)
+    .attr('fill','rgba(0,0,0,0.35)')
+    .attr('stroke','none');
+
+  g.append('rect')
+    .attr('x',bx).attr('y',by)
+    .attr('width',cardW).attr('height',cardH)
+    .attr('rx',5)
+    .attr('fill','rgba(0,30,12,0.88)')
+    .attr('stroke','rgba(0,220,100,0.65)')
+    .attr('stroke-width','1');
+
+  // ── ✅ Visto — centrado no topo do card, com animação ──
+  const checkY = by + pad + checkSize*0.45;
+  const checkEl = g.append('text')
+    .attr('x', bx+cardW/2).attr('y', checkY)
+    .attr('text-anchor','middle')
+    .attr('dominant-baseline','middle')
+    .attr('font-size', checkSize+'px')
+    .attr('class','done-check')
+    .text('✅');
+
+  // ── Bandeira ──
+  const flagY = checkY + checkSize*0.55;
+  const tmpCv=document.createElement('canvas');
+  tmpCv.width=fw*2; tmpCv.height=fh*2;
+  const c2=tmpCv.getContext('2d');
+  c2.save(); c2.beginPath();
+  if(c2.roundRect)c2.roundRect(0,0,tmpCv.width,tmpCv.height,5);
+  else c2.rect(0,0,tmpCv.width,tmpCv.height);
+  c2.clip();
+  drawFlagOnCtx(c2,name,tmpCv.width/2,tmpCv.height/2,tmpCv.width,tmpCv.height);
+  c2.restore();
+
+  g.append('image')
+    .attr('href',tmpCv.toDataURL())
+    .attr('x',bx+pad).attr('y',flagY)
+    .attr('width',fw).attr('height',fh)
+    .attr('rx',3);
+
+  // Borda subtil na bandeira
+  g.append('rect')
+    .attr('x',bx+pad).attr('y',flagY)
+    .attr('width',fw).attr('height',fh)
+    .attr('rx',3).attr('fill','none')
+    .attr('stroke','rgba(255,255,255,0.22)').attr('stroke-width','0.8');
+
+  // ── Capital ──
+  const capY = flagY + fh + capFontSize*1.15;
+  g.append('text')
+    .attr('x',bx+cardW/2).attr('y',capY)
+    .attr('font-family','Fredoka One, cursive').attr('font-size',capFontSize+'px')
+    .attr('fill','rgba(200,240,255,0.95)').attr('text-anchor','middle')
+    .text('🏛 '+d.capital);
+
+  // ── Ano ──
+  const yrY = capY + yrFontSize*1.4;
+  g.append('text')
+    .attr('x',bx+cardW/2).attr('y',yrY)
+    .attr('font-family','Fredoka One, cursive').attr('font-size',yrFontSize+'px')
+    .attr('fill','rgba(255,215,0,0.90)').attr('text-anchor','middle')
+    .text('📅 '+d.desde);
+}
+
+// ─── TEMPORIZADOR ──────────────────────────────────────────────────
+const CIRC = 2 * Math.PI * 22; // 138.2
+let timerInterval = null, timerLeft = 30;
+
+function startTimer(secs){
+  clearInterval(timerInterval);
+  timerLeft = secs || 30;
+  const wrap = document.getElementById('timerWrap');
+  const arc  = document.getElementById('timerArc');
+  const txt  = document.getElementById('timerTxt');
+  if(!wrap) return;
+  wrap.style.display = 'flex';
+  wrap.classList.remove('urgent');
+  arc.style.strokeDashoffset = '0';
+  txt.textContent = timerLeft;
+  const totalSecs = timerLeft;
+
+  timerInterval = setInterval(()=>{
+    timerLeft--;
+    const pct = timerLeft / totalSecs;
+    arc.style.strokeDashoffset = (CIRC * (1 - pct)).toFixed(2);
+    txt.textContent = timerLeft;
+    if(timerLeft <= Math.min(8, Math.floor(totalSecs*0.27))) wrap.classList.add('urgent');
+    if(timerLeft <= 0){
+      clearInterval(timerInterval);
+      if(current && !locked){
+        locked = true;
+        lives--;
+        updateHUD();
+        updateStreak(false);
+        wrongSet.add(current.iso);
+        setCountryClass(current.iso,'wrong-target');
+        showFbk('⏱️ Tempo!', false);
+        vbShake();
+        vbSay('⏱️ Tempo esgotado!<br><span style="color:#ff5252">'+current.name+'</span><br><span style="color:#fff">🏛 '+current.capital+' · 📅 '+current.desde+'</span>');
+        speak('Tempo esgotado');
+        if(lives<=0){setTimeout(endGame,2200);}
+        else{answered.add(current.iso);showDoneInfo(current.iso);updateMaltaPin();setTimeout(()=>{resetZoom();qIdx++;nextQ();},2800);}
+      }
+    }
+  }, 1000);
+}
+
+function stopTimer(){
+  clearInterval(timerInterval);
+  const wrap = document.getElementById('timerWrap');
+  if(wrap) wrap.style.display = 'none';
+}
+
+// ─── STREAK ────────────────────────────────────────────────────────
+let streak = 0;
+
+function updateStreak(correct){
+  if(correct){
+    streak++;
+    if(streak >= 2){
+      const badge = document.getElementById('streakBadge');
+      const num   = document.getElementById('streakNum');
+      if(badge && num){
+        num.textContent = streak;
+        badge.style.display = 'flex';
+        badge.classList.remove('pop');
+        void badge.offsetWidth; // reflow para re-trigger
+        badge.classList.add('pop');
+        // bónus de pontos para streak alto
+        if(streak === 3){ score += 5; showFbk('🔥 x3 +5pts!', true); updateHUD(); }
+        if(streak === 5){ score += 10; showFbk('🔥 x5 +10pts!', true); updateHUD(); }
+        if(streak >= 7 && streak % 3 === 1){ score += 15; showFbk('🔥 x'+streak+' +15pts!', true); updateHUD(); }
+      }
+    }
+  } else {
+    streak = 0;
+    const badge = document.getElementById('streakBadge');
+    if(badge) badge.style.display = 'none';
+  }
+}
+
+// ─── ZOOM AUTOMÁTICO PARA ILHAS ────────────────────────────────────
+const ISLAND_ZOOM = {
+  'MLT': { center: [14.4, 35.9], scale: 4.5 },
+  'CYP': { center: [33.2, 35.1], scale: 4.0 },
+};
+
+function zoomToIsland(iso){
+  if(!ISLAND_ZOOM[iso] || !zoomBehavior || !projection) return;
+  const { center, scale } = ISLAND_ZOOM[iso];
+  const svgEl = document.getElementById('mapSvg');
+  const W = svgEl ? svgEl.clientWidth : 800;
+  const H = svgEl ? svgEl.clientHeight : 600;
+  const svg = d3.select('#mapSvg');
+  const pt = projection(center);
+  if(!pt) return;
+  const tx = W/2 - scale * pt[0];
+  const ty = H/2 - scale * pt[1];
+  svg.transition().duration(700).ease(d3.easeCubicInOut)
+    .call(zoomBehavior.transform, d3.zoomIdentity.translate(tx,ty).scale(scale));
+}
+
+function resetZoom(){
+  const svg = d3.select('#mapSvg');
+  svg.transition().duration(500).ease(d3.easeCubicOut)
+    .call(zoomBehavior.transform, d3.zoomIdentity);
+}
+
+// ─── MAPA FINAL ────────────────────────────────────────────────────
+function drawEndMap(correctSet, wrongSet, unansweredSet){
+  const svgEl = document.getElementById('endMapSvg');
+  if(!svgEl || !window._worldData) return;
+  const W=400, H=260;
+  svgEl.setAttribute('viewBox','0 0 '+W+' '+H);
+  const endSvg = d3.select('#endMapSvg');
+  endSvg.selectAll('*').remove();
+
+  const endProj = d3.geoMercator().center([13,50])
+    .scale(Math.min(W,H)*0.78).translate([W*0.50, H*0.44]);
+  const endPath = d3.geoPath().projection(endProj);
+
+  const countries = topojson.feature(window._worldData, window._worldData.objects.countries);
+  const euroFeatures = countries.features.filter(f=>{
+    try{ const c=d3.geoCentroid(f); return c[0]>=-15&&c[0]<=42&&c[1]>=34&&c[1]<=72; }catch(e){return false;}
+  });
+  const numToISO3={
+    '620':'PRT','724':'ESP','250':'FRA','276':'DEU','380':'ITA',
+    '528':'NLD','056':'BEL','442':'LUX','372':'IRL','616':'POL',
+    '040':'AUT','752':'SWE','208':'DNK','246':'FIN','300':'GRC',
+    '642':'ROU','348':'HUN','191':'HRV','100':'BGR','703':'SVK',
+    '470':'MLT','203':'CZE','705':'SVN','233':'EST','428':'LVA',
+    '440':'LTU','196':'CYP',
+  };
+  const YR_FILL={1958:'#8a5a00',1973:'#8a3e00',1981:'#2a6030',1986:'#185a45',
+    1995:'#184a60',2004:'#1a3080',2007:'#2e1870',2013:'#401260'};
+
+  // Fundo não-EU
+  endSvg.append('g').selectAll('path').data(euroFeatures).join('path')
+    .attr('d',endPath).attr('fill','#0a1428').attr('stroke','#1a2e50').attr('stroke-width','0.3');
+
+  // Países EU
+  const euFeatures = euroFeatures.filter(f=>!!numToISO3[String(f.id).padStart(3,'0')]);
+  euFeatures.forEach(f=>{
+    const iso = numToISO3[String(f.id).padStart(3,'0')];
+    const yr  = ISO_YEAR[iso]||0;
+    const isCorrect   = correctSet.has(iso);
+    const isWrong     = wrongSet.has(iso);
+    const isUnanswered= unansweredSet && unansweredSet.has(iso);
+
+    endSvg.append('path').datum(f)
+      .attr('d',endPath)
+      .attr('fill', isCorrect   ? 'rgba(0,190,80,0.65)'
+                  : isWrong     ? 'rgba(220,50,50,0.65)'
+                  : isUnanswered? 'rgba(40,50,80,0.80)'
+                  : YR_FILL[yr]||'#162040')
+      .attr('stroke', isCorrect ? '#00e676' : isWrong ? '#ff5252' : '#1e3560')
+      .attr('stroke-width', isCorrect||isWrong ? '1' : '0.3');
+
+    // emoji da bandeira no centro do país
+    if(isCorrect || isWrong){
+      try{
+        const c = endPath.centroid(f);
+        if(isFinite(c[0])&&isFinite(c[1])){
+          const name  = ISO_TO_PT[iso];
+          const emoji = name ? EU_COUNTRIES[name]?.emoji : '';
+          endSvg.append('text').attr('x',c[0]).attr('y',c[1])
+            .attr('text-anchor','middle').attr('dominant-baseline','middle')
+            .attr('font-size','9px').attr('pointer-events','none')
+            .text(emoji||'');
+        }
+      }catch(e){}
+    }
+  });
+
+  // Malta e Chipre como pontos
+  ['MLT','CYP'].forEach(iso=>{
+    const coords = iso==='MLT'?[14.4,35.9]:[33.2,35.1];
+    const pt = endProj(coords);
+    if(!pt||!isFinite(pt[0])) return;
+    const isCorrect=correctSet.has(iso), isWrong=wrongSet.has(iso);
+    endSvg.append('circle').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',5)
+      .attr('fill', isCorrect?'rgba(0,190,80,0.75)':isWrong?'rgba(220,50,50,0.75)':'rgba(40,50,80,0.80)')
+      .attr('stroke', isCorrect?'#00e676':isWrong?'#ff5252':'#2d5090')
+      .attr('stroke-width','1');
+    const name=ISO_TO_PT[iso];
+    const emoji=name?EU_COUNTRIES[name]?.emoji:'';
+    if((isCorrect||isWrong)&&emoji){
+      endSvg.append('text').attr('x',pt[0]).attr('y',pt[1])
+        .attr('text-anchor','middle').attr('dominant-baseline','middle')
+        .attr('font-size','8px').text(emoji);
+    }
+  });
+
+  // Legenda do mapa final
+  const leg=[
+    {col:'rgba(0,190,80,0.65)',str:'#00e676',txt:'Certo'},
+    {col:'rgba(220,50,50,0.65)',str:'#ff5252',txt:'Errado'},
+    {col:'rgba(40,50,80,0.80)',str:'#2d5090',txt:'Não respondido'},
+  ];
+  leg.forEach((l,i)=>{
+    const lx=8, ly=H-38+i*12;
+    endSvg.append('rect').attr('x',lx).attr('y',ly).attr('width',10).attr('height',8)
+      .attr('rx',2).attr('fill',l.col).attr('stroke',l.str).attr('stroke-width','0.8');
+    endSvg.append('text').attr('x',lx+14).attr('y',ly+7)
+      .attr('font-family','Fredoka One, cursive').attr('font-size','8px')
+      .attr('fill','rgba(220,235,255,0.85)').text(l.txt);
+  });
+}
+
+// ─── JOGO ─────────────────────────────────────────────────────────
+function startGame(){
+  document.getElementById('startMod').style.display='none';
+  document.getElementById('endMod').style.display='none';
+  score=0; lives=3; answered=new Set(); wrongSet=new Set(); locked=false;
+  streak=0;
+  const badge=document.getElementById('streakBadge');
+  if(badge) badge.style.display='none';
+  stopTimer();
+  if(doneInfoG)doneInfoG.selectAll('*').remove();
+  updateHUD();
+  updateCountryClasses();
+  updateMaltaPin();
+  updateLabels();
+  queue=shuffle(Object.entries(EU_COUNTRIES).map(([name,v])=>({name,iso:v.iso,...v})));
+  qIdx=0; nextQ();
+}
+
+function nextQ(){
+  updateCountryClasses();
+  if(qIdx>=queue.length){endGame();return;}
+  current=queue[qIdx]; locked=false;
+  document.getElementById('qName').textContent=current.name;
+  document.getElementById('progTxt').textContent=(qIdx+1)+'/'+queue.length;
+  document.getElementById('progBar').style.width=((qIdx/queue.length)*100)+'%';
+  // Desenha bandeira no canvas do HUD
+  const fc=document.getElementById('qFlagCanvas');
+  if(fc){
+    const c2=fc.getContext('2d');
+    c2.clearRect(0,0,fc.width,fc.height);
+    c2.save();c2.beginPath();
+    if(c2.roundRect)c2.roundRect(0,0,fc.width,fc.height,4);else c2.rect(0,0,fc.width,fc.height);
+    c2.clip();
+    drawFlagOnCtx(c2,current.name,fc.width/2,fc.height/2,fc.width,fc.height);
+    c2.restore();
+  }
+  if(diff===1) setCountryClass(current.iso,'target');
+  updateMaltaPin();
+  speak(current.name);
+  // Zoom automático para ilhas pequenas
+  if(ISLAND_ZOOM[current.iso]){
+    zoomToIsland(current.iso);
+    vbSay('🏝️ Ilha no Mediterrâneo!<br><b style="color:#FFD600">'+current.name+'</b><br><span style="color:#adf;font-size:0.85em">Clica no marcador 📍</span>');
+  } else {
+    resetZoom();
+    // só revela capital/ano no modo fácil
+    if(diff===1){
+      vbSay('Onde fica<br><b style="color:#FFD600">'+current.name+'</b>?<br><span style="color:#fff;font-size:0.85em">🏛 '+(current.capital||'')+' · 📅 '+(current.desde||'')+'</span>');
+    } else if(diff===2){
+      vbSay('Onde fica<br><b style="color:#FFD600">'+current.name+'</b>?');
+    } else {
+      vbSay('Sem pistas! 🔥<br>Onde fica este país?');
+    }
+  }
+  // Timer mais curto em modos difíceis
+  startTimer(diff===1 ? 30 : diff===2 ? 22 : 15);
+}
+
+function checkAnswer(iso){
+  if(!current||locked)return; locked=true;
+  stopTimer();
+  const ok = iso===current.iso;
+  if(ok){
+    score+=diff===1?5:diff===2?10:15;
+    answered.add(current.iso);
+    wrongSet.delete(current.iso); // acertou — remove de erros se lá estava
+    setCountryClass(current.iso,'correct');
+    updateStreak(true);
+    showFbk('✅ '+current.name+'!',true);
+    const cap=current.capital||''; const yr=current.desde||'';
+    vbDance();
+    vbSay('✅ <span style="color:#00e676;font-size:1.1em">'+current.name+'</span><br><span style="color:#fff">🏛 Capital: <b>'+cap+'</b></span><br><span style="color:#FFD600">📅 Na UE desde <b>'+yr+'</b></span>');
+    speak(current.name); updateHUD();
+    showDoneInfo(current.iso);
+    updateMaltaPin();
+    setTimeout(()=>{resetZoom();qIdx++;nextQ();},2800);
+  } else {
+    lives--; updateHUD();
+    updateStreak(false);
+    wrongSet.add(current.iso);   // regista o erro
+    setCountryClass(iso,'wrong-click');
+    setCountryClass(current.iso,'wrong-target');
+    showFbk('❌ Era '+current.name,false);
+    const cap=current.capital||''; const yr=current.desde||'';
+    vbShake();
+    vbSay('❌ Era <span style="color:#ff5252">'+current.name+'</span><br><span style="color:#fff">🏛 Capital: <b>'+cap+'</b></span><br><span style="color:#FFD600">📅 Na UE desde <b>'+yr+'</b></span>');
+    speak('Era '+current.name);
+    if(lives<=0){setTimeout(endGame,2200);}
+    else{answered.add(current.iso);showDoneInfo(current.iso);updateMaltaPin();setTimeout(()=>{resetZoom();qIdx++;nextQ();},2800);}
+  }
+}
+
+let fbkT=null;
+function showFbk(txt,ok){
+  const el=document.getElementById('fbk');el.textContent=txt;
+  el.className=ok?'ok':'ng';el.style.display='block';
+  el.style.animation='fbkIn .3s ease both';
+  clearTimeout(fbkT);fbkT=setTimeout(()=>{el.style.display='none';},1000);
+}
+
+function endGame(){
+  current=null;
+  stopTimer();
+  resetZoom();
+  streak=0;
+  const badge=document.getElementById('streakBadge');
+  if(badge) badge.style.display='none';
+
+  // corretos = answered mas NÃO em wrongSet (respondidos certos)
+  const correctSet = new Set([...answered].filter(iso=>!wrongSet.has(iso)));
+  // errados = em wrongSet (respondidos errado ou timeout)
+  // não respondidos = não estão em answered (game over antes)
+  const unansweredSet = new Set(Object.values(EU_COUNTRIES).map(v=>v.iso).filter(iso=>!answered.has(iso)));
+
+  const nCorrect = correctSet.size;
+  const nWrong   = wrongSet.size;
+  const total    = queue.length;
+  const pct      = Math.round((nCorrect/total)*100);
+
+  document.getElementById('endScore').textContent = score+' pts';
+  document.getElementById('endTitle').textContent = pct>=90?'Perfeito! 🏆':pct>=70?'Fantástico! ⭐':pct>=50?'Muito bem! 👍':'Continua! 💪';
+  document.getElementById('endEmoji').textContent = pct>=90?'🏆':pct>=70?'🌟':pct>=50?'⭐':'🔄';
+  document.getElementById('endTxt').textContent   =
+    '✅ '+nCorrect+' certos · ❌ '+nWrong+' erros · '+pct+'% precisão';
+  document.getElementById('endMod').style.display='flex';
+  vbSay(pct>=90?'Incrível! Mapa perfeito! 🏆':pct>=70?'Muito bem! 🌟<br>Pratica os que erraste!':'Boa tentativa!<br>Pratica mais! 💪');
+
+  // Mapa final: verde=certo, vermelho=errado, cinza=não respondido
+  setTimeout(()=>drawEndMap(correctSet, wrongSet, unansweredSet), 120);
+}
+
+function abrirResultados(){
+  const p=new URLSearchParams();
+  p.set('jogo','🗺️ Coloca no Mapa');
+  p.set('pontos',score);
+  p.set('certas',answered.size);
+  p.set('erros',queue.length-answered.size);
+  p.set('acertados',[...answered].map(iso=>ISO_TO_PT[iso]).filter(Boolean).join(','));
+  window.open('resultados.html?'+p.toString(),'_blank');
+}
+function showStart(){stopTimer();resetZoom();document.getElementById('endMod').style.display='none';document.getElementById('startMod').style.display='flex';}
+function updateHUD(){
+  document.getElementById('scoreTxt').textContent='⭐ '+score;
+  [1,2,3].forEach(i=>{const h=document.getElementById('h'+i);if(h)h.className='heart'+(i>lives?' lost':'');});
+}
+
+let vbT=null;
+function vbSay(msg){
+  const el=document.getElementById('vbMsg');
+  if(el)el.innerHTML=msg;
+  clearTimeout(vbT);
+  vbT=setTimeout(()=>{if(el)el.innerHTML='Clica no país<br>correto! 🗺️';},8000);
+}
+function vbDance(){const r=document.getElementById('vbBot');if(!r)return;r.style.animation='vbd .85s ease';setTimeout(()=>{r.style.animation='vbf 3s ease-in-out infinite';},900);}
+function vbShake(){const r=document.getElementById('vbBot');if(!r)return;r.style.animation='vbs .4s ease';setTimeout(()=>{r.style.animation='vbf 3s ease-in-out infinite';},450);}
+
+const PH={'República Checa':'República Checa'};
+function speak(txt){
+  if(!sndOn)return;
+  try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(PH[txt]||txt);u.lang='pt-PT';u.rate=0.82;u.pitch=1.1;const vs=window.speechSynthesis.getVoices();const pt=vs.find(v=>v.lang==='pt-PT')||vs.find(v=>v.lang.startsWith('pt'));if(pt)u.voice=pt;window.speechSynthesis.speak(u);}catch(e){}
+}
+document.getElementById('btnSnd').addEventListener('click',()=>{sndOn=!sndOn;document.getElementById('btnSnd').textContent=sndOn?'🔊':'🔇';});
+document.getElementById('btnHome').addEventListener('click',showStart);
+window.speechSynthesis?.getVoices();
+
+// Mensagens rotativas do VanBerto no modal inicial
+const MODAL_VB_MSGS=[
+  'Olá! Sou o VanBerto\'s 🤖<br>Vamos aprender onde ficam<br>os países da UE!',
+  '🗺️ Clica no país certo<br>no mapa da Europa!',
+  '📅 Sabes quando Portugal<br>aderiu à UE? Em <b>1986</b>!',
+  '🏛 Cada país tem<br>uma capital diferente!',
+  '27 países na União<br>Europeia — conheces todos? 🇪🇺',
+];
+let modalMsgIdx=0;
+setInterval(()=>{
+  const el=document.getElementById('modalVbMsg');
+  if(el&&document.getElementById('startMod').style.display!=='none'){
+    modalMsgIdx=(modalMsgIdx+1)%MODAL_VB_MSGS.length;
+    el.innerHTML=MODAL_VB_MSGS[modalMsgIdx];
+  }
+},3500);
+
+// Collapse legend on small screens by default
+if(window.innerWidth < 500){
+  const leg = document.getElementById('legend');
+  if(leg) leg.classList.add('collapsed');
+}
+
+loadMap();
+</script>
+</body>
+</html>
